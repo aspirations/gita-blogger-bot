@@ -4,6 +4,16 @@ import re
 import subprocess
 import sys
 
+# Load .env file for local development (ignored in git)
+_env_path = os.path.join(os.path.dirname(__file__), ".env")
+if os.path.exists(_env_path):
+    with open(_env_path) as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if _line and not _line.startswith("#") and "=" in _line:
+                _k, _v = _line.split("=", 1)
+                os.environ.setdefault(_k.strip(), _v.strip())
+
 from google import genai
 import requests
 from google.auth.transport.requests import Request
@@ -49,7 +59,7 @@ def load_gita_verse(chapter, verse):
 
 
 def generate_content_with_gemini(chapter, verse, verse_data):
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={"api_version": "v1beta"})
 
     shloka = verse_data.get("text", "")
     translation = verse_data.get("word_meanings", verse_data.get("transliteration", ""))
@@ -81,7 +91,7 @@ The html_body must follow this structure exactly:
   <p>[A closing spiritual thought or meditation prompt]</p>
 </div>"""
 
-    response = client.models.generate_content(model="gemini-1.5-flash", contents=prompt)
+    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
     raw = response.text.strip()
 
     # Strip markdown code fences if present
@@ -165,6 +175,14 @@ def build_full_html(image_url, title, chapter, verse, html_body):
 
 def get_blogger_service():
     token_json = os.environ.get("BLOGGER_TOKEN", "")
+    # Fall back to local token.json for local dev runs
+    if not token_json:
+        local_token = os.path.join(os.path.dirname(__file__), "token.json")
+        if os.path.exists(local_token):
+            with open(local_token) as f:
+                token_json = f.read()
+    if not token_json:
+        raise RuntimeError("BLOGGER_TOKEN env var not set and token.json not found")
     creds = Credentials.from_authorized_user_info(json.loads(token_json), SCOPES)
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
