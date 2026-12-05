@@ -247,16 +247,18 @@ def post_to_blogger(service, blog_id, title, content, labels, image_url=""):
     return post_url
 
 
-def send_telegram_notification(title, chapter, verse, post_url, image_url=""):
+def send_telegram_notification(title, chapter, verse, post_url, image_url="", search_description=""):
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
         print("Telegram not configured — skipping notification.")
         return
+    desc_block = f"\n\n📝 *Search Description (paste in Blogger):*\n{search_description}" if search_description else ""
     caption = (
         f"📖 *Bhagavad Gita {chapter}.{verse} Published!*\n\n"
         f"*{title}*\n\n"
         f"[Read the post]({post_url})"
+        f"{desc_block}"
     )
     try:
         if image_url:
@@ -317,7 +319,7 @@ def main():
 
     print(f"Post published: {post_url}")
 
-    send_telegram_notification(title, chapter, verse, post_url, image_url)
+    send_telegram_notification(title, chapter, verse, post_url, image_url, search_description)
 
     # Record used image URL so future posts skip it
     if image_url:
