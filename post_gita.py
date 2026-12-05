@@ -4,7 +4,7 @@ import re
 import subprocess
 import sys
 
-import google.generativeai as genai
+from google import genai
 import requests
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -49,8 +49,7 @@ def load_gita_verse(chapter, verse):
 
 
 def generate_content_with_gemini(chapter, verse, verse_data):
-    genai.configure(api_key=os.environ["GEMINI_API_KEY"])
-    model = genai.GenerativeModel("gemini-1.5-flash")
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
     shloka = verse_data.get("text", "")
     translation = verse_data.get("word_meanings", verse_data.get("transliteration", ""))
@@ -82,7 +81,7 @@ The html_body must follow this structure exactly:
   <p>[A closing spiritual thought or meditation prompt]</p>
 </div>"""
 
-    response = model.generate_content(prompt)
+    response = client.models.generate_content(model="gemini-1.5-flash", contents=prompt)
     raw = response.text.strip()
 
     # Strip markdown code fences if present
