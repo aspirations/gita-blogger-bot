@@ -34,10 +34,10 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
-      - name: Commit updated verse tracker
+      - name: Commit updated verse tracker and image history
         run: |
           git config user.email "gitabot@users.noreply.github.com"
           git config user.name "GitaBot"
-          git add verse_tracker.json
-          git diff --staged --quiet || git commit -m "chore: advance verse tracker after daily post"
+          git add verse_tracker.json image_history.json
+          git diff --staged --quiet || git commit -m "chore: advance verse tracker and image history after daily post"
           git push

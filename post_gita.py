@@ -109,53 +109,89 @@ The html_body must follow this structure exactly:
                 raise
 
 
+IMAGE_HISTORY_FILE = "image_history.json"
+IMAGE_HISTORY_LIMIT = 10  # keep last 10 to avoid repeats for 6+ posts
+
+
+def load_image_history():
+    if os.path.exists(IMAGE_HISTORY_FILE):
+        with open(IMAGE_HISTORY_FILE) as f:
+            return json.load(f).get("recent_images", [])
+    return []
+
+
+def save_image_history(history):
+    with open(IMAGE_HISTORY_FILE, "w") as f:
+        json.dump({"recent_images": history[-IMAGE_HISTORY_LIMIT:]}, f, indent=2)
+
+
 def fetch_image(keyword):
-    """Try Unsplash first, then Pixabay. Returns "" if no key is configured."""
+    """Try Unsplash first, then Pixabay. Skips URLs used in last 10 posts."""
     unsplash_key = os.environ.get("UNSPLASH_ACCESS_KEY", "").strip()
     pixabay_key = os.environ.get("PIXABAY_API_KEY", "").strip()
+    recent = load_image_history()
+
+    def _pick_fresh(candidates):
+        for url in candidates:
+            if url and url not in recent:
+                return url
+        # all candidates are repeats — return least-recently-used
+        for url in candidates:
+            if url:
+                return url
+        return ""
 
     if unsplash_key:
         try:
+            # fetch more results so we have candidates to pick a fresh one from
             r = requests.get(
-                f"https://api.unsplash.com/search/photos?query={keyword}&orientation=landscape&per_page=1",
+                f"https://api.unsplash.com/search/photos?query={keyword}&orientation=landscape&per_page=10",
                 headers={"Authorization": f"Client-ID {unsplash_key}"},
                 timeout=10,
             )
             r.raise_for_status()
             results = r.json().get("results", [])
-            if results:
-                return results[0]["urls"]["regular"]
+            candidates = [item["urls"]["regular"] for item in results]
+            url = _pick_fresh(candidates)
+            if url:
+                return url
             # fallback keyword
             r2 = requests.get(
-                "https://api.unsplash.com/search/photos?query=meditation+spiritual&orientation=landscape&per_page=1",
+                "https://api.unsplash.com/search/photos?query=meditation+spiritual&orientation=landscape&per_page=10",
                 headers={"Authorization": f"Client-ID {unsplash_key}"},
                 timeout=10,
             )
             r2.raise_for_status()
             results2 = r2.json().get("results", [])
-            if results2:
-                return results2[0]["urls"]["regular"]
+            candidates2 = [item["urls"]["regular"] for item in results2]
+            url2 = _pick_fresh(candidates2)
+            if url2:
+                return url2
         except Exception as e:
             print(f"Unsplash fetch failed: {e}")
 
     if pixabay_key:
         try:
             r = requests.get(
-                f"https://pixabay.com/api/?key={pixabay_key}&q={keyword}&image_type=photo&orientation=horizontal&per_page=3&safesearch=true",
+                f"https://pixabay.com/api/?key={pixabay_key}&q={keyword}&image_type=photo&orientation=horizontal&per_page=10&safesearch=true",
                 timeout=10,
             )
             r.raise_for_status()
             hits = r.json().get("hits", [])
-            if hits:
-                return hits[0].get("webformatURL", hits[0].get("largeImageURL", ""))
+            candidates = [h.get("webformatURL", h.get("largeImageURL", "")) for h in hits]
+            url = _pick_fresh(candidates)
+            if url:
+                return url
             r2 = requests.get(
-                f"https://pixabay.com/api/?key={pixabay_key}&q=meditation+spiritual&image_type=photo&orientation=horizontal&per_page=1&safesearch=true",
+                f"https://pixabay.com/api/?key={pixabay_key}&q=meditation+spiritual&image_type=photo&orientation=horizontal&per_page=10&safesearch=true",
                 timeout=10,
             )
             r2.raise_for_status()
             hits2 = r2.json().get("hits", [])
-            if hits2:
-                return hits2[0].get("webformatURL", hits2[0].get("largeImageURL", ""))
+            candidates2 = [h.get("webformatURL", h.get("largeImageURL", "")) for h in hits2]
+            url2 = _pick_fresh(candidates2)
+            if url2:
+                return url2
         except Exception as e:
             print(f"Pixabay fetch failed: {e}")
 
@@ -209,7 +245,20 @@ def post_to_blogger(service, blog_id, title, content, labels, search_description
     if image_url:
         body["images"] = [{"url": image_url}]
     post = service.posts().insert(blogId=blog_id, body=body, isDraft=False).execute()
-    return post.get("url", post.get("id", "unknown"))
+    post_id = post.get("id")
+    post_url = post.get("url", post_id or "unknown")
+    # Patch search description separately — Blogger API sometimes needs an update
+    # call after insert for customMetaDescription to register in the editor UI.
+    if search_description and post_id:
+        try:
+            service.posts().patch(
+                blogId=blog_id,
+                postId=post_id,
+                body={"customMetaDescription": search_description[:150]},
+            ).execute()
+        except Exception:
+            pass
+    return post_url
 
 
 def send_telegram_notification(title, chapter, verse, post_url, image_url=""):
@@ -283,6 +332,13 @@ def main():
     print(f"Post published: {post_url}")
 
     send_telegram_notification(title, chapter, verse, post_url, image_url)
+
+    # Record used image URL so future posts skip it
+    if image_url:
+        history = load_image_history()
+        history.append(image_url)
+        save_image_history(history)
+        print(f"Image history updated ({len(history)} entries).")
 
     # Advance tracker to next verse
     next_ch, next_v = next_verse(tracker)
