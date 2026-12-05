@@ -201,8 +201,48 @@ def post_to_blogger(service, blog_id, title, content, labels, search_description
         body["customMetaDescription"] = search_description[:150]
     if image_url:
         body["images"] = [{"url": image_url}]
-    post = service.posts().insert(blogId=blog_id, body=body, isDraft=True).execute()
+    post = service.posts().insert(blogId=blog_id, body=body, isDraft=False).execute()
     return post.get("url", post.get("id", "unknown"))
+
+
+def send_telegram_notification(title, chapter, verse, post_url, image_url=""):
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print("Telegram not configured — skipping notification.")
+        return
+    caption = (
+        f"📖 *Bhagavad Gita {chapter}.{verse} Published!*\n\n"
+        f"*{title}*\n\n"
+        f"[Read the post]({post_url})"
+    )
+    try:
+        if image_url:
+            r = requests.post(
+                f"https://api.telegram.org/bot{token}/sendPhoto",
+                json={
+                    "chat_id": chat_id,
+                    "photo": image_url,
+                    "caption": caption[:1024],
+                    "parse_mode": "Markdown",
+                },
+                timeout=10,
+            )
+        else:
+            r = requests.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={
+                    "chat_id": chat_id,
+                    "text": caption,
+                    "parse_mode": "Markdown",
+                    "disable_web_page_preview": False,
+                },
+                timeout=10,
+            )
+        r.raise_for_status()
+        print("Telegram notification sent.")
+    except Exception as e:
+        print(f"Telegram notification failed: {e}")
 
 
 def main():
@@ -233,7 +273,9 @@ def main():
     service = get_blogger_service()
     post_url = post_to_blogger(service, blog_id, title, full_html, labels, search_description, image_url)
 
-    print(f"Draft posted: {post_url}")
+    print(f"Post published: {post_url}")
+
+    send_telegram_notification(title, chapter, verse, post_url, image_url)
 
     # Advance tracker to next verse
     next_ch, next_v = next_verse(tracker)
