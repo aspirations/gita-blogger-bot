@@ -70,7 +70,8 @@ Translation: {translation}
 
 Return ONLY valid JSON (no markdown code blocks, no extra text) with these exact keys:
 - "title": SEO blog title string (e.g. "Bhagavad Gita {chapter}.{verse}: Deep Insight into...")
-- "image_keyword": 2-3 words for Pexels image search (e.g. "krishna flute meditation")
+- "search_description": 150-160 character SEO meta description summarising the verse and its lesson
+- "image_keyword": 2-3 words for Unsplash image search (e.g. "krishna flute meditation")
 - "labels": list of 3-5 Blogger labels as strings
 - "html_body": full HTML blog content (NO html/body/head tags, just inner content)
 
@@ -189,13 +190,15 @@ def get_blogger_service():
     return build("blogger", "v3", credentials=creds)
 
 
-def post_to_blogger(service, blog_id, title, content, labels):
+def post_to_blogger(service, blog_id, title, content, labels, search_description=""):
     body = {
         "kind": "blogger#post",
         "title": title,
         "content": content,
         "labels": labels,
     }
+    if search_description:
+        body["customMetaDescription"] = search_description[:150]
     post = service.posts().insert(blogId=blog_id, body=body, isDraft=True).execute()
     return post.get("url", post.get("id", "unknown"))
 
@@ -211,8 +214,11 @@ def main():
     ai_data = generate_content_with_gemini(chapter, verse, verse_data)
 
     title = ai_data["title"]
+    search_description = ai_data.get("search_description", "")
     image_keyword = ai_data.get("image_keyword", "krishna meditation spiritual")
     labels = ai_data.get("labels", [f"Chapter {chapter}", "Bhagavad Gita", "Spirituality"])
+    if "Bhagavad-Gita" not in labels:
+        labels.append("Bhagavad-Gita")
     html_body = ai_data["html_body"]
 
     print(f"Fetching image for: {image_keyword}")
@@ -223,7 +229,7 @@ def main():
     print("Posting to Blogger as draft...")
     blog_id = os.environ["BLOG_ID"]
     service = get_blogger_service()
-    post_url = post_to_blogger(service, blog_id, title, full_html, labels)
+    post_url = post_to_blogger(service, blog_id, title, full_html, labels, search_description)
 
     print(f"Draft posted: {post_url}")
 
