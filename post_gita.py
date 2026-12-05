@@ -92,14 +92,21 @@ The html_body must follow this structure exactly:
   <p>[A closing spiritual thought or meditation prompt]</p>
 </div>"""
 
-    response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-    raw = response.text.strip()
+    for attempt in range(3):
+        response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
+        raw = response.text.strip()
 
-    # Strip markdown code fences if present
-    raw = re.sub(r"^```(?:json)?\s*", "", raw)
-    raw = re.sub(r"\s*```$", "", raw)
+        # Strip markdown code fences if present
+        raw = re.sub(r"^```(?:json)?\s*", "", raw)
+        raw = re.sub(r"\s*```$", "", raw)
 
-    return json.loads(raw)
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as e:
+            if attempt < 2:
+                print(f"Gemini returned invalid JSON (attempt {attempt + 1}), retrying... ({e})")
+            else:
+                raise
 
 
 def fetch_image(keyword):
