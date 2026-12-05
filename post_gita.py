@@ -247,17 +247,28 @@ def post_to_blogger(service, blog_id, title, content, labels, search_description
     post = service.posts().insert(blogId=blog_id, body=body, isDraft=False).execute()
     post_id = post.get("id")
     post_url = post.get("url", post_id or "unknown")
-    # Patch search description separately — Blogger API sometimes needs an update
-    # call after insert for customMetaDescription to register in the editor UI.
+    # Use update (PUT) after insert so customMetaDescription registers in the
+    # Blogger editor UI — patch (PATCH) silently fails for this field.
     if search_description and post_id:
         try:
-            service.posts().patch(
+            update_body = {
+                "kind": "blogger#post",
+                "id": post_id,
+                "title": post.get("title", title),
+                "content": post.get("content", content),
+                "labels": post.get("labels", labels),
+                "customMetaDescription": search_description[:150],
+            }
+            if image_url:
+                update_body["images"] = [{"url": image_url}]
+            service.posts().update(
                 blogId=blog_id,
                 postId=post_id,
-                body={"customMetaDescription": search_description[:150]},
+                body=update_body,
             ).execute()
-        except Exception:
-            pass
+            print("Search description set via update.")
+        except Exception as e:
+            print(f"Search description update failed: {e}")
     return post_url
 
 
