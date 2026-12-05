@@ -1,0 +1,13 @@
+# OAuth credentials - never commit these
+token.json
+client_secret.json
+client_secret_*.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# VS Code
+.vscode/

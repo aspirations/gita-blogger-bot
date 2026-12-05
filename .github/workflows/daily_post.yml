@@ -1,0 +1,41 @@
+name: Daily Gita Post
+
+on:
+  schedule:
+    - cron: '30 3 * * *'  # 9:00 AM IST (UTC+5:30) every day
+  workflow_dispatch:        # also allows manual trigger from GitHub UI
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # needed to commit verse_tracker.json back
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run daily Gita post
+        run: python post_gita.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          BLOGGER_TOKEN: ${{ secrets.BLOGGER_TOKEN }}
+          BLOG_ID: ${{ secrets.BLOG_ID }}
+
+      - name: Commit updated verse tracker
+        run: |
+          git config user.email "gitabot@users.noreply.github.com"
+          git config user.name "GitaBot"
+          git add verse_tracker.json
+          git diff --staged --quiet || git commit -m "chore: advance verse tracker after daily post"
+          git push
