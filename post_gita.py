@@ -190,7 +190,7 @@ def get_blogger_service():
     return build("blogger", "v3", credentials=creds)
 
 
-def post_to_blogger(service, blog_id, title, content, labels, search_description=""):
+def post_to_blogger(service, blog_id, title, content, labels, search_description="", image_url=""):
     body = {
         "kind": "blogger#post",
         "title": title,
@@ -199,6 +199,8 @@ def post_to_blogger(service, blog_id, title, content, labels, search_description
     }
     if search_description:
         body["customMetaDescription"] = search_description[:150]
+    if image_url:
+        body["images"] = [{"url": image_url}]
     post = service.posts().insert(blogId=blog_id, body=body, isDraft=True).execute()
     return post.get("url", post.get("id", "unknown"))
 
@@ -229,7 +231,7 @@ def main():
     print("Posting to Blogger as draft...")
     blog_id = os.environ["BLOG_ID"]
     service = get_blogger_service()
-    post_url = post_to_blogger(service, blog_id, title, full_html, labels, search_description)
+    post_url = post_to_blogger(service, blog_id, title, full_html, labels, search_description, image_url)
 
     print(f"Draft posted: {post_url}")
 
