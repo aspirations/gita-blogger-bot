@@ -233,42 +233,17 @@ def get_blogger_service():
     return build("blogger", "v3", credentials=creds)
 
 
-def post_to_blogger(service, blog_id, title, content, labels, search_description="", image_url=""):
+def post_to_blogger(service, blog_id, title, content, labels, image_url=""):
     body = {
         "kind": "blogger#post",
         "title": title,
         "content": content,
         "labels": labels,
     }
-    if search_description:
-        body["customMetaDescription"] = search_description[:150]
     if image_url:
         body["images"] = [{"url": image_url}]
     post = service.posts().insert(blogId=blog_id, body=body, isDraft=False).execute()
-    post_id = post.get("id")
-    post_url = post.get("url", post_id or "unknown")
-    # Use update (PUT) after insert so customMetaDescription registers in the
-    # Blogger editor UI — patch (PATCH) silently fails for this field.
-    if search_description and post_id:
-        try:
-            update_body = {
-                "kind": "blogger#post",
-                "id": post_id,
-                "title": post.get("title", title),
-                "content": post.get("content", content),
-                "labels": post.get("labels", labels),
-                "customMetaDescription": search_description[:150],
-            }
-            if image_url:
-                update_body["images"] = [{"url": image_url}]
-            service.posts().update(
-                blogId=blog_id,
-                postId=post_id,
-                body=update_body,
-            ).execute()
-            print("Search description set via update.")
-        except Exception as e:
-            print(f"Search description update failed: {e}")
+    post_url = post.get("url", post.get("id", "unknown"))
     return post_url
 
 
@@ -338,7 +313,7 @@ def main():
     print("Posting to Blogger as draft...")
     blog_id = os.environ["BLOG_ID"]
     service = get_blogger_service()
-    post_url = post_to_blogger(service, blog_id, title, full_html, labels, search_description, image_url)
+    post_url = post_to_blogger(service, blog_id, title, full_html, labels, image_url)
 
     print(f"Post published: {post_url}")
 
