@@ -39,7 +39,7 @@ def next_verse(tracker):
 
 
 def load_gita_verse(chapter, verse):
-    with open("gita.json", encoding="utf-8") as f:
+    with open("gita.json", encoding="utf-8-sig") as f:
         gita = json.load(f)
     # Flat list of verse objects (gita/gita repo format)
     for v_obj in gita:
