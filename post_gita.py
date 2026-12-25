@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 # Load .env file for local development (ignored in git)
 _env_path = os.path.join(os.path.dirname(__file__), ".env")
@@ -15,12 +16,14 @@ if os.path.exists(_env_path):
                 os.environ.setdefault(_k.strip(), _v.strip())
 
 from google import genai
+from google.genai import errors as genai_errors
 import requests
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
 SCOPES = ["https://www.googleapis.com/auth/blogger"]
+GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
 
 # Bhagavad Gita chapter verse counts (18 chapters, 700 total verses)
 CHAPTER_VERSE_COUNTS = [47, 72, 43, 42, 29, 47, 30, 28, 34, 42,
@@ -92,21 +95,26 @@ The html_body must follow this structure exactly:
   <p>[A closing spiritual thought or meditation prompt]</p>
 </div>"""
 
-    for attempt in range(3):
-        response = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-        raw = response.text.strip()
-
-        # Strip markdown code fences if present
-        raw = re.sub(r"^```(?:json)?\s*", "", raw)
-        raw = re.sub(r"\s*```$", "", raw)
-
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError as e:
-            if attempt < 2:
-                print(f"Gemini returned invalid JSON (attempt {attempt + 1}), retrying... ({e})")
-            else:
-                raise
+    last_error = None
+    for model in GEMINI_MODELS:
+        for attempt in range(5):
+            try:
+                response = client.models.generate_content(model=model, contents=prompt)
+                raw = response.text.strip()
+                raw = re.sub(r"^```(?:json)?\s*", "", raw)
+                raw = re.sub(r"\s*```$", "", raw)
+                return json.loads(raw)
+            except json.JSONDecodeError as e:
+                last_error = e
+                print(f"{model}: invalid JSON (attempt {attempt + 1}), retrying... ({e})")
+            except genai_errors.APIError as e:
+                last_error = e
+                print(f"{model}: API error {e.code} (attempt {attempt + 1}): {e.message}")
+                if e.code not in (429, 500, 502, 503, 504):
+                    break
+            time.sleep(min(10 * 2 ** attempt, 120))
+        print(f"Giving up on {model}, trying next model...")
+    raise last_error
 
 
 IMAGE_HISTORY_FILE = "image_history.json"
